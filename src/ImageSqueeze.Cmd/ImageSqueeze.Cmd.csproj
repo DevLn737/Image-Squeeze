@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ImageSqueeze.Cmd</RootNamespace>
+    <AssemblyName>image-squeeze</AssemblyName>
+
+    <!-- NativeAOT -->
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SerializationPack>true</SerializationPack>
+
+    <!-- Trim-friendly: никаких динамических ресурсов -->
+    <TrimmerRootDescriptor></TrimmerRootDescriptor>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ImageSqueeze.Core\ImageSqueeze.Core.csproj" />
+  </ItemGroup>
+
+</Project>

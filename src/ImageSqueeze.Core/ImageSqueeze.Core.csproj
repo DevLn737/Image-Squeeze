@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Утилита работает только на Windows: WIC-кодеки MagicScaler.
+         Подавляем CA1416, т.к. вся библиотека целенаправленно Windows-only. -->
+    <SupportedOSPlatform>windows</SupportedOSPlatform>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PhotoSauce.MagicScaler" Version="0.15.0" />
+  </ItemGroup>
+
+</Project>
