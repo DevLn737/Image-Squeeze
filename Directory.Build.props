@@ -1,0 +1,23 @@
+<Project>
+
+  <PropertyGroup Label="Language">
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Product">
+    <Authors>image-squeeze</Authors>
+    <Copyright>Copyright (c) 2026 image-squeeze</Copyright>
+    <Version>0.1.0</Version>
+    <Platform>x64</Platform>
+    <Platforms>x64</Platforms>
+  </PropertyGroup>
+
+  <!--
+    TargetFramework задаётся в каждом .csproj отдельно.
+    NativeAOT-специфичные настройки — только в проекте ImageSqueeze.Cmd.
+  -->
+
+</Project>

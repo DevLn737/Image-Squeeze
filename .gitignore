@@ -1,0 +1,45 @@
+## .NET
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+*.userprefs
+*.cache
+*.log
+
+## Visual Studio / Rider / VSCode
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+
+## WiX build artifacts
+*.msi
+*.msm
+*.msp
+*.wixpdb
+installer/build/
+
+## MSIX / packaging
+*.appx
+*.msix
+*.pfx
+packaging/build/
+
+## NativeAOT publish
+publish/
+
+## OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+## Test results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.coverage
+*.coveragexml
