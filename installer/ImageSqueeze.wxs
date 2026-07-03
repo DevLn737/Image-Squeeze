@@ -1,0 +1,163 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!--
+    ImageSqueeze MSI installer.
+
+    Устанавливает нативный AOT-бинарь image-squeeze.exe в Program Files и
+    регистрирует пункт контекстного меню "Compress image" для JPEG/PNG/WebP
+    через HKCR\SystemFileAssociations (классический shell-extension).
+
+    Сборка:
+      dotnet publish src/ImageSqueeze.Cmd -r win-x64 -c Release
+      wix build installer/ImageSqueeze.wxs -o installer/build/image-squeeze.msi
+  -->
+
+  <Package
+    Name="ImageSqueeze"
+    Language="1033"
+    Codepage="1252"
+    Version="$(var.BuildVersion)"
+    Manufacturer="ImageSqueeze"
+    UpgradeCode="8D5A4F2B-3C7E-4A6B-9D1F-2E5C8A7B3D4E">
+
+    <SummaryInformation
+      Description="ImageSqueeze $(var.BuildVersion) installer"
+      Manufacturer="ImageSqueeze" />
+
+    <!-- Major upgrade: позволяет обновлять поверх старой версии. -->
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of ImageSqueeze is already installed."
+      Schedule="afterInstallInitialize" />
+
+    <!-- Медийный диалог: типичный GUI для одного MSI без фич. -->
+    <Media Id="1" Cabinet="ImageSqueeze.cab" EmbedCab="yes" />
+
+    <!-- Свойства установки -->
+    <Property Id="INSTALLDIR" Value="INSTALLDIR" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/image-squeeze" />
+    <Property Id="ARPCONTACT" Value="ImageSqueeze" />
+    <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+    <Property Id="ARPNOMODIFY" Value="yes" Secure="yes" />
+
+    <Feature Id="ProductFeature" Title="ImageSqueeze" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="ShellRegistration" />
+    </Feature>
+
+    <!-- Иконка для Add/Remove Programs. GUI намеренно отсутствует —
+         для тихой установки/удаления без overhead (по требованию заказчика).
+         Поддерживается: msiexec /i image-squeeze.msi (базовый UI)
+                          msiexec /i image-squeeze.msi /qn (полная тишина) -->
+    <Icon Id="ProductIcon.exe" SourceFile="$(var.PublishDir)\image-squeeze.exe" />
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon.exe" />
+    <Property Id="LIMITEDUI" Value="1" Secure="yes" />
+  </Package>
+
+  <!--
+    Целевая директория: Program Files\ImageSqueeze.
+    ROOT = [ProgramFiles64Folder]
+  -->
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="ImageSqueeze" />
+    </StandardDirectory>
+  </Fragment>
+
+  <!--
+    Компоненты приложения: AOT-бинарь image-squeeze.exe.
+    SourceDir указывает на publish-директорию, передаваемую через PublishDir.
+  -->
+  <Fragment>
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLDIR">
+      <Component Id="ImageSqueezeExe" Guid="A1B2C3D4-1111-2222-3333-444455556666">
+        <File
+          Id="ImageSqueezeExeFile"
+          Source="$(var.PublishDir)\image-squeeze.exe"
+          KeyPath="yes"
+          Checksum="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!--
+    Регистрация пункта контекстного меню для JPEG/PNG/WebP.
+
+    Классический shell-extension (без MSIX) — регистрируется в
+    HKCR\SystemFileAssociations\<ext>\shell\CompressImage. Команда запускает
+    image-squeeze.exe с путём выделенного файла.
+
+    Команда: "[INSTALLDIR]image-squeeze.exe" "%1"
+    Появляется в контекстном меню Win10 и в Win11 (в развёрнутом списке
+    "Показать дополнительные параметры").
+  -->
+  <Fragment>
+    <ComponentGroup Id="ShellRegistration" Directory="INSTALLDIR">
+
+      <!-- Шаблон компонента для регистрации одного расширения. -->
+      <!-- JPEG (.jpg) -->
+      <Component Id="Reg_Jpg" Guid="B1C2D3E4-1111-2222-3333-444455557001">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpg\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpg\shell\CompressImage\Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpg\shell\CompressImage\command"
+                       Type="string"
+                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+      </Component>
+
+      <!-- JPEG (.jpeg) -->
+      <Component Id="Reg_Jpeg" Guid="B1C2D3E4-1111-2222-3333-444455557002">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpeg\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpeg\shell\CompressImage\Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.jpeg\shell\CompressImage\command"
+                       Type="string"
+                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+      </Component>
+
+      <!-- PNG -->
+      <Component Id="Reg_Png" Guid="B1C2D3E4-1111-2222-3333-444455557003">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.png\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.png\shell\CompressImage\Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.png\shell\CompressImage\command"
+                       Type="string"
+                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+      </Component>
+
+      <!-- WebP -->
+      <Component Id="Reg_Webp" Guid="B1C2D3E4-1111-2222-3333-444455557004">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.webp\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.webp\shell\CompressImage\Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.webp\shell\CompressImage\command"
+                       Type="string"
+                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+      </Component>
+
+    </ComponentGroup>
+  </Fragment>
+
+</Wix>
