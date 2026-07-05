@@ -32,7 +32,6 @@
     <Media Id="1" Cabinet="ImageSqueeze.cab" EmbedCab="yes" />
 
     <!-- Свойства установки -->
-    <Property Id="INSTALLDIR" Value="INSTALLDIR" />
     <Property Id="ARPHELPLINK" Value="https://github.com/image-squeeze" />
     <Property Id="ARPCONTACT" Value="ImageSqueeze" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
@@ -68,7 +67,7 @@
   -->
   <Fragment>
     <ComponentGroup Id="ProductComponents" Directory="INSTALLDIR">
-      <Component Id="ImageSqueezeExe" Guid="A1B2C3D4-1111-2222-3333-444455556666">
+      <Component Id="ImageSqueezeExe" Guid="A1B2C3D4-1111-2222-3333-444455556666" Bitness="always64">
         <File
           Id="ImageSqueezeExeFile"
           Source="$(var.PublishDir)\image-squeeze.exe"
@@ -94,7 +93,7 @@
 
       <!-- Шаблон компонента для регистрации одного расширения. -->
       <!-- JPEG (.jpg) -->
-      <Component Id="Reg_Jpg" Guid="B1C2D3E4-1111-2222-3333-444455557001">
+      <Component Id="Reg_Jpg" Guid="B1C2D3E4-1111-2222-3333-444455557001" Bitness="always64">
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.jpg\shell\CompressImage"
                        Type="string"
@@ -110,7 +109,7 @@
       </Component>
 
       <!-- JPEG (.jpeg) -->
-      <Component Id="Reg_Jpeg" Guid="B1C2D3E4-1111-2222-3333-444455557002">
+      <Component Id="Reg_Jpeg" Guid="B1C2D3E4-1111-2222-3333-444455557002" Bitness="always64">
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.jpeg\shell\CompressImage"
                        Type="string"
@@ -126,7 +125,7 @@
       </Component>
 
       <!-- PNG -->
-      <Component Id="Reg_Png" Guid="B1C2D3E4-1111-2222-3333-444455557003">
+      <Component Id="Reg_Png" Guid="B1C2D3E4-1111-2222-3333-444455557003" Bitness="always64">
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.png\shell\CompressImage"
                        Type="string"
@@ -142,7 +141,7 @@
       </Component>
 
       <!-- WebP -->
-      <Component Id="Reg_Webp" Guid="B1C2D3E4-1111-2222-3333-444455557004">
+      <Component Id="Reg_Webp" Guid="B1C2D3E4-1111-2222-3333-444455557004" Bitness="always64">
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.webp\shell\CompressImage"
                        Type="string"

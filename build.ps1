@@ -32,6 +32,7 @@ Write-Host "==> Building MSI with WiX v4..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $msiOutputDir | Out-Null
 
 & wix build $wxsFile `
+    -platform x64 `
     -acceptEula wix7 `
     -o (Join-Path $msiOutputDir "image-squeeze.msi") `
     -d "BuildVersion=$Version" `

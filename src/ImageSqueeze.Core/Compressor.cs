@@ -199,6 +199,13 @@ public sealed class Compressor
                 yield return new Candidate(CandidateKind.PngIndexed256, 0);
                 yield return new Candidate(CandidateKind.PngTrueColor, 0);
                 break;
+
+            case ImageFormat.WebP:
+                // WebP через WIC требует установки "WebP Image Extensions" из
+                // Microsoft Store. Используем дефолтные настройки энкодера
+                // (WIC-кодек сам подбирает оптимальное качество).
+                yield return new Candidate(CandidateKind.WebpDefault, 0);
+                break;
         }
     }
 
@@ -248,6 +255,8 @@ public sealed class Compressor
                 PngFilter.Adaptive,
                 false),
 
+            CandidateKind.WebpDefault => null, // использовать дефолтный энкодер WIC
+
             _ => settings.EncoderOptions,
         };
 
@@ -291,5 +300,6 @@ public sealed class Compressor
         JpegQuality,
         PngTrueColor,
         PngIndexed256,
+        WebpDefault,
     }
 }
