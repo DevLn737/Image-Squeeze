@@ -26,7 +26,8 @@ public sealed class Compressor
     private static readonly int[] JpegQualityRamp = { 90, 85, 80, 75, 70 };
 
     private readonly CompressionOptions _options;
-    private readonly HashSet<string> _reservedPaths = new();
+    private readonly HashSet<string> _reservedPaths =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Создаёт компрессор с указанными настройками.
@@ -35,6 +36,7 @@ public sealed class Compressor
     public Compressor(CompressionOptions? options = null)
     {
         _options = options ?? CompressionOptions.Default;
+        ValidateOptions(_options);
     }
 
     /// <summary>
@@ -72,12 +74,29 @@ public sealed class Compressor
         try
         {
             var info = ImageFileInfo.Load(inputPath);
-            int width = info.Frames[0].Width;
-            int height = info.Frames[0].Height;
+            if (info.Frames.Count == 0)
+            {
+                throw new InvalidDataException("Image does not contain any frames.");
+            }
+
+            // SSIM пока вычисляется только для одного кадра. Не превращаем
+            // анимированный GIF в статический и не выбираем палитру по одному
+            // кадру, игнорируя качество остальных.
+            if (format == ImageFormat.Gif && info.Frames.Count > 1)
+            {
+                return new CompressionResult
+                {
+                    InputPath = inputPath,
+                    Status = CompressionStatus.SkippedMultiFrameImage,
+                    OriginalSize = originalSize,
+                };
+            }
 
             // Эталонные пиксели для расчёта SSIM (один раз). Materialлизуем
             // пиксели, чтобы не зависеть от жизненного цикла pipeline.
             byte[] referenceLuma;
+            int referenceWidth;
+            int referenceHeight;
             using (var refPipeline = MagicImageProcessor.BuildPipeline(inputPath,
                 new ProcessImageSettings
                 {
@@ -87,6 +106,8 @@ public sealed class Compressor
                     ColorProfileMode = ColorProfileMode.Ignore,
                 }))
             {
+                referenceWidth = refPipeline.PixelSource.Width;
+                referenceHeight = refPipeline.PixelSource.Height;
                 referenceLuma = SsimCalculator.ExtractLuma(refPipeline.PixelSource);
             }
 
@@ -97,7 +118,7 @@ public sealed class Compressor
             foreach (var candidate in EnumerateCandidates(format))
             {
                 using var ms = new MemoryStream();
-                var settings = BuildSettings(format, candidate, width, height);
+                var settings = BuildSettings(format, candidate);
                 MagicImageProcessor.ProcessImage(inputPath, ms, settings);
 
                 if (ms.Length >= bestSize)
@@ -107,6 +128,8 @@ public sealed class Compressor
 
                 // Materialлизуем luma кандидата, пока pipeline жив.
                 byte[] candidateLuma;
+                int candidateWidth;
+                int candidateHeight;
                 byte[] candidateBytes = ms.ToArray();
                 using (var candPipeline = MagicImageProcessor.BuildPipeline(
                     new MemoryStream(candidateBytes),
@@ -118,10 +141,25 @@ public sealed class Compressor
                         ColorProfileMode = ColorProfileMode.Ignore,
                     }))
                 {
+                    candidateWidth = candPipeline.PixelSource.Width;
+                    candidateHeight = candPipeline.PixelSource.Height;
                     candidateLuma = SsimCalculator.ExtractLuma(candPipeline.PixelSource);
                 }
 
-                double ssim = SsimCalculator.Calculate(referenceLuma, candidateLuma, width, height);
+                if (candidateWidth != referenceWidth ||
+                    candidateHeight != referenceHeight)
+                {
+                    throw new InvalidDataException(
+                        "Encoder changed image dimensions: " +
+                        $"{referenceWidth}x{referenceHeight} -> " +
+                        $"{candidateWidth}x{candidateHeight}.");
+                }
+
+                double ssim = SsimCalculator.Calculate(
+                    referenceLuma,
+                    candidateLuma,
+                    referenceWidth,
+                    referenceHeight);
 
                 if (ssim >= _options.MinSsim)
                 {
@@ -129,21 +167,6 @@ public sealed class Compressor
                     bestSize = candidateBytes.Length;
                     bestSsim = ssim;
 
-                    // Если для PNG подошел индексированный вариант, он гарантированно меньше TrueColor.
-                    if (candidate.Kind == CandidateKind.PngIndexed256NoDither ||
-                        candidate.Kind == CandidateKind.PngIndexed256)
-                    {
-                        break;
-                    }
-                }
-                else
-                {
-                    // Для JPEG качество идет по убывающей. Если текущее качество не прошло
-                    // порог SSIM, все последующие варианты (с еще меньшим качеством) тем более не пройдут.
-                    if (candidate.Kind == CandidateKind.JpegQuality)
-                    {
-                        break;
-                    }
                 }
             }
 
@@ -170,8 +193,7 @@ public sealed class Compressor
                 };
             }
 
-            string outputPath = ResolveOutputPath(inputPath);
-            File.WriteAllBytes(outputPath, bestBuffer);
+            string outputPath = WriteOutputAtomically(inputPath, bestBuffer);
 
             return new CompressionResult
             {
@@ -181,6 +203,16 @@ public sealed class Compressor
                 OriginalSize = originalSize,
                 CompressedSize = bestSize,
                 Ssim = bestSsim,
+            };
+        }
+        catch (EncoderUnavailableException ex)
+        {
+            return new CompressionResult
+            {
+                InputPath = inputPath,
+                Status = CompressionStatus.CodecUnavailable,
+                OriginalSize = originalSize,
+                ErrorMessage = ex.Message,
             };
         }
         catch (Exception ex)
@@ -229,10 +261,10 @@ public sealed class Compressor
                 break;
 
             case ImageFormat.Bmp:
-                // BMP сжимаем как PNG (lossless).
-                yield return new Candidate(CandidateKind.PngIndexed256NoDither, 0);
-                yield return new Candidate(CandidateKind.PngIndexed256, 0);
-                yield return new Candidate(CandidateKind.PngTrueColor, 0);
+                // У BMP нет универсальных параметров сжатия в MagicScaler.
+                // Перекодируем системным WIC-кодеком и применяем общий порог
+                // выигрыша, сохраняя BMP-контейнер.
+                yield return new Candidate(CandidateKind.BmpDefault, 0);
                 break;
 
             case ImageFormat.Gif:
@@ -248,7 +280,7 @@ public sealed class Compressor
     /// Строит <see cref="ProcessImageSettings"/> для конкретного кандидата.
     /// </summary>
     private ProcessImageSettings BuildSettings(
-        ImageFormat format, Candidate candidate, int width, int height)
+        ImageFormat format, Candidate candidate)
     {
         // Width=0/Height=0 — без масштабирования (сохраняем исходный размер).
         var settings = new ProcessImageSettings
@@ -260,7 +292,12 @@ public sealed class Compressor
             ColorProfileMode = ColorProfileMode.Ignore,
         };
 
-        settings.TrySetEncoderFormat(ImageFormatDetector.ToMime(format));
+        string mime = ImageFormatDetector.ToMime(format);
+        if (!settings.TrySetEncoderFormat(mime))
+        {
+            throw new EncoderUnavailableException(
+                $"No encoder is registered for '{mime}'.");
+        }
 
         if (_options.KeepMetadata)
         {
@@ -308,16 +345,84 @@ public sealed class Compressor
                 PngFilter.Adaptive,
                 false),
 
-            CandidateKind.WebpDefault => null, // использовать дефолтный энкодер WIC
+            // TrySetEncoderFormat уже установил настройки выбранного WIC-кодека.
+            CandidateKind.WebpDefault => settings.EncoderOptions,
 
-            CandidateKind.GifPalette256 => new GifEncoderOptions { MaxPaletteSize = 256 },
-            CandidateKind.GifPalette128 => new GifEncoderOptions { MaxPaletteSize = 128 },
-            CandidateKind.GifPalette64 => new GifEncoderOptions { MaxPaletteSize = 64 },
+            CandidateKind.GifPalette256 => new GifEncoderOptions(
+                256, null, DitherMode.ErrorDiffusion),
+            CandidateKind.GifPalette128 => new GifEncoderOptions(
+                128, null, DitherMode.ErrorDiffusion),
+            CandidateKind.GifPalette64 => new GifEncoderOptions(
+                64, null, DitherMode.ErrorDiffusion),
 
             _ => settings.EncoderOptions,
         };
 
         return settings;
+    }
+
+    private static void ValidateOptions(CompressionOptions options)
+    {
+        if (!double.IsFinite(options.MinSsim) ||
+            options.MinSsim is < 0 or > 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), "MinSsim must be between 0 and 1.");
+        }
+
+        if (!double.IsFinite(options.MinSizeGain) ||
+            options.MinSizeGain is < 0 or > 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), "MinSizeGain must be between 0 and 1.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.OutputSuffix) ||
+            options.OutputSuffix.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new ArgumentException(
+                "OutputSuffix must be a non-empty valid file-name suffix.",
+                nameof(options));
+        }
+    }
+
+    /// <summary>
+    /// Записывает результат через временный файл в той же директории и
+    /// атомарно переименовывает его. File.Move без overwrite защищает от
+    /// межпроцессной гонки за одинаковое выходное имя.
+    /// </summary>
+    private string WriteOutputAtomically(string inputPath, byte[] buffer)
+    {
+        string directory = Path.GetDirectoryName(inputPath) ?? string.Empty;
+        string tempPath = Path.Combine(
+            directory, $".image-squeeze-{Guid.NewGuid():N}.tmp");
+
+        File.WriteAllBytes(tempPath, buffer);
+        try
+        {
+            for (int attempt = 0; attempt < 1001; attempt++)
+            {
+                string outputPath = ResolveOutputPath(inputPath);
+                try
+                {
+                    File.Move(tempPath, outputPath, overwrite: false);
+                    return outputPath;
+                }
+                catch (IOException) when (File.Exists(outputPath))
+                {
+                    // Другой процесс успел занять имя после проверки.
+                }
+            }
+
+            throw new IOException("Could not reserve a unique output path.");
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
     }
 
     /// <summary>
@@ -364,8 +469,12 @@ public sealed class Compressor
         PngIndexed256NoDither,
         PngIndexed256,
         WebpDefault,
+        BmpDefault,
         GifPalette256,
         GifPalette128,
         GifPalette64,
     }
+
+    private sealed class EncoderUnavailableException(string message)
+        : Exception(message);
 }

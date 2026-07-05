@@ -11,7 +11,7 @@ public class CompressorTests
         // Arrange: создаём JPEG прямо здесь, как в Diag2Tests.
         string input = Path.Combine(Path.GetTempPath(), $"isq-{Guid.NewGuid():N}.jpg");
         var ps = new PhotoSauce.MagicScaler.TestPatternPixelSource(512, 512, PhotoSauce.MagicScaler.PixelFormats.Bgr24bpp);
-        var gen = new PhotoSauce.MagicScaler.ProcessImageSettings { Width=512, Height=512, ResizeMode=PhotoSauce.MagicScaler.CropScaleMode.Crop, ColorProfileMode=PhotoSauce.MagicScaler.ColorProfileMode.Ignore };
+        var gen = new PhotoSauce.MagicScaler.ProcessImageSettings { Width = 512, Height = 512, ResizeMode = PhotoSauce.MagicScaler.CropScaleMode.Crop, ColorProfileMode = PhotoSauce.MagicScaler.ColorProfileMode.Ignore };
         PhotoSauce.MagicScaler.MagicImageProcessor.ProcessImage(ps, input, gen);
         Assert.True(new FileInfo(input).Length > 0);
 
@@ -186,10 +186,10 @@ public class CompressorTests
         try
         {
             var compressor = new Compressor(CompressionOptions.Default);
-            
+
             // Act
             var result = compressor.Compress(input);
-            
+
             // Assert
             Assert.NotEqual(CompressionStatus.Error, result.Status);
             if (result.Status == CompressionStatus.Compressed)
@@ -230,9 +230,11 @@ public class CompressorTests
                 Assert.NotEqual(CompressionStatus.Error, results[i].Status);
                 if (results[i].Status == CompressionStatus.Compressed)
                 {
-                    Assert.NotNull(results[i].OutputPath);
-                    Assert.True(File.Exists(results[i].OutputPath));
-                    Assert.True(outputPaths.Add(results[i].OutputPath), $"Duplicate output path found: {results[i].OutputPath}");
+                    string outputPath = Assert.IsType<string>(results[i].OutputPath);
+                    Assert.True(File.Exists(outputPath));
+                    Assert.True(
+                        outputPaths.Add(outputPath),
+                        $"Duplicate output path found: {outputPath}");
                 }
             }
         }
@@ -248,7 +250,7 @@ public class CompressorTests
     }
 
     [Fact]
-    public void Compress_BmpImage_SqueezesToPngWithBmpExtension()
+    public void Compress_BmpImage_PreservesBmpContainer()
     {
         // Arrange
         string input = TestImageFactory.CreateTemp(".bmp", width: 128, height: 128);
@@ -258,25 +260,26 @@ public class CompressorTests
 
         try
         {
-            var compressor = new Compressor();
-            
+            // Дополнительные байты после BMP-контейнера безопасно игнорируются
+            // декодером и гарантируют измеримый выигрыш после перекодирования.
+            AppendPadding(input);
+            var compressor = new Compressor(new CompressionOptions
+            {
+                MinSsim = 0,
+                MinSizeGain = 0,
+            });
+
             // Act
             var result = compressor.Compress(input);
-            
+
             // Assert
-            Assert.NotEqual(CompressionStatus.Error, result.Status);
-            if (result.Status == CompressionStatus.Compressed)
-            {
-                Assert.True(File.Exists(expectedOutput));
-                
-                // Проверяем, что формат сжатого файла — действительно PNG (сигнатура \x89PNG)
-                var bytes = File.ReadAllBytes(expectedOutput);
-                Assert.True(bytes.Length > 8);
-                Assert.Equal(0x89, bytes[0]);
-                Assert.Equal(0x50, bytes[1]); // P
-                Assert.Equal(0x4E, bytes[2]); // N
-                Assert.Equal(0x47, bytes[3]); // G
-            }
+            Assert.Equal(CompressionStatus.Compressed, result.Status);
+            Assert.True(File.Exists(expectedOutput));
+
+            byte[] bytes = File.ReadAllBytes(expectedOutput);
+            Assert.True(bytes.Length > 2);
+            Assert.Equal((byte)'B', bytes[0]);
+            Assert.Equal((byte)'M', bytes[1]);
         }
         finally
         {
@@ -296,23 +299,95 @@ public class CompressorTests
 
         try
         {
-            var compressor = new Compressor();
-            
+            AppendPadding(input);
+            var compressor = new Compressor(new CompressionOptions
+            {
+                MinSsim = 0,
+                MinSizeGain = 0,
+            });
+
             // Act
             var result = compressor.Compress(input);
-            
+
             // Assert
-            Assert.NotEqual(CompressionStatus.Error, result.Status);
-            if (result.Status == CompressionStatus.Compressed)
-            {
-                Assert.True(File.Exists(expectedOutput));
-            }
+            Assert.Equal(CompressionStatus.Compressed, result.Status);
+            Assert.True(File.Exists(expectedOutput));
+
+            byte[] bytes = File.ReadAllBytes(expectedOutput);
+            Assert.True(bytes.Length > 6);
+            Assert.Equal("GIF8", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
         }
         finally
         {
             Cleanup(input);
             Cleanup(expectedOutput);
         }
+    }
+
+    [Fact]
+    public void Compress_AnimatedGif_SkipsWithoutLosingFrames()
+    {
+        string input = Path.Combine(
+            Path.GetTempPath(), $"isq-{Guid.NewGuid():N}.gif");
+
+        // Валидный GIF89a 1x1 с двумя кадрами.
+        byte[] animatedGif = Convert.FromHexString(
+            "47494638396101000100800000000000FFFFFF" +
+            "21FF0B4E45545343415045322E300301000000" +
+            "21F904000A0000002C0000000001000100000202440100" +
+            "21F904000A0000002C00000000010001000002024C0100" +
+            "3B");
+        File.WriteAllBytes(input, animatedGif);
+
+        try
+        {
+            var compressor = new Compressor();
+
+            CompressionResult result = compressor.Compress(input);
+
+            Assert.Equal(CompressionStatus.SkippedMultiFrameImage, result.Status);
+            Assert.Null(result.OutputPath);
+        }
+        finally
+        {
+            Cleanup(input);
+            Cleanup(Path.Combine(
+                Path.GetDirectoryName(input)!,
+                Path.GetFileNameWithoutExtension(input) + "_compressed.gif"));
+        }
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1.01)]
+    [InlineData(double.NaN)]
+    public void Constructor_InvalidSsim_Throws(double value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Compressor(new CompressionOptions { MinSsim = value }));
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1.01)]
+    [InlineData(double.PositiveInfinity)]
+    public void Constructor_InvalidSizeGain_Throws(double value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Compressor(new CompressionOptions { MinSizeGain = value }));
+    }
+
+    [Fact]
+    public void Constructor_InvalidOutputSuffix_Throws()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new Compressor(new CompressionOptions { OutputSuffix = "bad/name" }));
+    }
+
+    private static void AppendPadding(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write);
+        stream.Write(new byte[64 * 1024]);
     }
 
     private static void Cleanup(string path)

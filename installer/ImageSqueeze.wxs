@@ -3,7 +3,8 @@
     ImageSqueeze MSI installer.
 
     Устанавливает нативный AOT-бинарь image-squeeze.exe в Program Files и
-    регистрирует пункт контекстного меню "Compress image" для JPEG/PNG/WebP
+    регистрирует пункт контекстного меню "Compress image" для
+    JPEG/PNG/WebP/BMP/GIF
     через HKCR\SystemFileAssociations (классический shell-extension).
 
     Сборка:
@@ -25,6 +26,7 @@
 
     <!-- Major upgrade: позволяет обновлять поверх старой версии. -->
     <MajorUpgrade
+      AllowSameVersionUpgrades="yes"
       DowngradeErrorMessage="A newer version of ImageSqueeze is already installed."
       Schedule="afterInstallInitialize" />
 
@@ -32,8 +34,6 @@
     <Media Id="1" Cabinet="ImageSqueeze.cab" EmbedCab="yes" />
 
     <!-- Свойства установки -->
-    <Property Id="ARPHELPLINK" Value="https://github.com/image-squeeze" />
-    <Property Id="ARPCONTACT" Value="ImageSqueeze" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
     <Property Id="ARPNOMODIFY" Value="yes" Secure="yes" />
 
@@ -85,7 +85,7 @@
   </Fragment>
 
   <!--
-    Регистрация пункта контекстного меню для JPEG/PNG/WebP.
+    Регистрация пункта контекстного меню для JPEG/PNG/WebP/BMP/GIF.
 
     Классический shell-extension (без MSIX) — регистрируется в
     HKCR\SystemFileAssociations\<ext>\shell\CompressImage. Команда запускает
@@ -124,6 +124,14 @@
 
       <!-- JPEG (.jpg) -->
       <Component Id="Reg_Jpg" Guid="B1C2D3E4-1111-2222-3333-444455557001" Bitness="always64">
+        <RemoveRegistryKey Id="CleanJpgOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.jpg\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanJpgOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.jpg\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.jpg\shell\CompressImage"
                        Type="string"
@@ -142,6 +150,14 @@
 
       <!-- JPEG (.jpeg) -->
       <Component Id="Reg_Jpeg" Guid="B1C2D3E4-1111-2222-3333-444455557002" Bitness="always64">
+        <RemoveRegistryKey Id="CleanJpegOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.jpeg\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanJpegOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.jpeg\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.jpeg\shell\CompressImage"
                        Type="string"
@@ -160,6 +176,14 @@
 
       <!-- PNG -->
       <Component Id="Reg_Png" Guid="B1C2D3E4-1111-2222-3333-444455557003" Bitness="always64">
+        <RemoveRegistryKey Id="CleanPngOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.png\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanPngOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.png\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.png\shell\CompressImage"
                        Type="string"
@@ -178,6 +202,14 @@
 
       <!-- WebP -->
       <Component Id="Reg_Webp" Guid="B1C2D3E4-1111-2222-3333-444455557004" Bitness="always64">
+        <RemoveRegistryKey Id="CleanWebpOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.webp\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanWebpOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.webp\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.webp\shell\CompressImage"
                        Type="string"
@@ -196,6 +228,14 @@
 
       <!-- BMP -->
       <Component Id="Reg_Bmp" Guid="B1C2D3E4-1111-2222-3333-444455557005" Bitness="always64">
+        <RemoveRegistryKey Id="CleanBmpOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.bmp\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanBmpOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.bmp\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.bmp\shell\CompressImage"
                        Type="string"
@@ -214,6 +254,14 @@
 
       <!-- GIF -->
       <Component Id="Reg_Gif" Guid="B1C2D3E4-1111-2222-3333-444455557006" Bitness="always64">
+        <RemoveRegistryKey Id="CleanGifOnInstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.gif\shell\CompressImage"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="CleanGifOnUninstall"
+                           Root="HKCR"
+                           Key="SystemFileAssociations\.gif\shell\CompressImage"
+                           Action="removeOnUninstall" />
         <RegistryValue Root="HKCR"
                        Key="SystemFileAssociations\.gif\shell\CompressImage"
                        Type="string"

@@ -17,6 +17,15 @@ public enum CompressionStatus
     /// <summary>Формат файла не поддерживается.</summary>
     UnsupportedFormat,
 
+    /// <summary>
+    /// Многостраничное или анимированное изображение пропущено, поскольку
+    /// текущая оценка качества выполняется только для одного кадра.
+    /// </summary>
+    SkippedMultiFrameImage,
+
+    /// <summary>Для формата не найден доступный системный энкодер.</summary>
+    CodecUnavailable,
+
     /// <summary>Ошибка ввода-вывода или обработки.</summary>
     Error,
 }

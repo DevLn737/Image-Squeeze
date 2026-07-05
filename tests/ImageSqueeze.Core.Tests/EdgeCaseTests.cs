@@ -53,6 +53,25 @@ public class EdgeCaseTests
     }
 
     [Fact]
+    public void Ssim_PartialEdgeWindow_IsIncluded()
+    {
+        var a = new byte[9 * 9];
+        var b = new byte[9 * 9];
+        b[^1] = 255;
+
+        double ssim = SsimCalculator.Calculate(a, b, 9, 9);
+
+        Assert.True(ssim < 1.0);
+    }
+
+    [Fact]
+    public void Ssim_InvalidLumaLength_Throws()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            SsimCalculator.Calculate(new byte[63], new byte[64], 8, 8));
+    }
+
+    [Fact]
     public void Compress_PreservesOriginalFile_Intact()
     {
         // Arrange: оригинал не должен модифицироваться в результате сжатия.
@@ -74,7 +93,7 @@ public class EdgeCaseTests
         finally
         {
             TryDelete(input);
-            TryDelete(Path.ChangeExtension(input, "_compressed.jpg"));
+            TryDelete(CompressedPath(input));
         }
     }
 
@@ -98,7 +117,7 @@ public class EdgeCaseTests
         finally
         {
             TryDelete(input);
-            TryDelete(Path.ChangeExtension(input, "_compressed.png"));
+            TryDelete(CompressedPath(input));
         }
     }
 
@@ -173,7 +192,7 @@ public class EdgeCaseTests
         finally
         {
             TryDelete(input);
-            TryDelete(Path.ChangeExtension(input, "_compressed.jpg"));
+            TryDelete(CompressedPath(input));
         }
     }
 
@@ -200,10 +219,10 @@ public class EdgeCaseTests
         var w = 16;
         var h = 16;
         var ps = new TestPatternPixelSource(w, h, PixelFormats.Bgr24bpp);
-        
+
         // Act
         var luma = SsimCalculator.ExtractLuma(ps);
-        
+
         // Assert
         Assert.Equal(w * h, luma.Length);
     }
@@ -225,5 +244,13 @@ public class EdgeCaseTests
     {
         try { if (File.Exists(path)) File.Delete(path); }
         catch { /* ignore */ }
+    }
+
+    private static string CompressedPath(string inputPath)
+    {
+        string directory = Path.GetDirectoryName(inputPath)!;
+        string name = Path.GetFileNameWithoutExtension(inputPath);
+        string extension = Path.GetExtension(inputPath);
+        return Path.Combine(directory, $"{name}_compressed{extension}");
     }
 }

@@ -15,7 +15,8 @@ namespace ImageSqueeze.Core;
 /// </summary>
 public static class CodecSetup
 {
-    private static int _configured;
+    private static readonly object Gate = new();
+    private static bool _configured;
 
     /// <summary>
     /// Регистрирует WIC-кодеки Windows, если это ещё не сделано.
@@ -25,21 +26,18 @@ public static class CodecSetup
     /// <see cref="WicCodecPolicy.Microsoft"/> (встроенные + Microsoft).</param>
     public static void EnsureConfigured(WicCodecPolicy policy = WicCodecPolicy.Microsoft)
     {
-        if (Interlocked.CompareExchange(ref _configured, 1, 0) != 0)
+        lock (Gate)
         {
-            return;
-        }
+            if (_configured)
+            {
+                return;
+            }
 
-        try
-        {
+            // Не подавляем исключения конфигурации: иначе приложение
+            // продолжит работу без гарантированно зарегистрированных кодеков
+            // и вернёт менее понятную ошибку при первой обработке изображения.
             CodecManager.Configure(c => c.UseWicCodecs(policy));
-        }
-        catch
-        {
-            // CodecManager.Configure мог быть вызван ранее другим кодом —
-            // это нормально, кодеки уже зарегистрированы. Сбрасываем флаг,
-            // чтобы не маскировать реальную ошибку в будущем.
-            _configured = 0;
+            _configured = true;
         }
     }
 }

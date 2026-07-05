@@ -23,7 +23,7 @@ public sealed record CompressionOptions
     /// Сохранять ли EXIF-метаданные. По умолчанию <c>false</c> (отбрасывать —
     /// меньше размер).
     /// </summary>
-    public bool KeepMetadata { get; init; } = false;
+    public bool KeepMetadata { get; init; }
 
     /// <summary>
     /// Суффикс, добавляемый к имени выходного файла перед расширением.

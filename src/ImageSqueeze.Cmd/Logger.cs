@@ -8,7 +8,7 @@ namespace ImageSqueeze.Cmd;
 internal sealed class Logger : IDisposable
 {
     private const long MaxFileSize = 1 * 1024 * 1024; // 1 МБ
-    private const int MaxRolledFiles = 5;
+    private const int MaxFiles = 5;
 
     private readonly string _logPath;
     private readonly LogLevel _minLevel;
@@ -32,11 +32,19 @@ internal sealed class Logger : IDisposable
     {
         string baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string logDir = Path.Combine(baseDir, "ImageSqueeze", "logs");
-        Directory.CreateDirectory(logDir);
         string logPath = Path.Combine(logDir, "image-squeeze.log");
 
         var logger = new Logger(logPath, minLevel);
-        logger.Open();
+        try
+        {
+            Directory.CreateDirectory(logDir);
+            logger.Open();
+        }
+        catch
+        {
+            // Недоступный каталог логов не должен мешать обработке файлов.
+        }
+
         return logger;
     }
 
@@ -45,7 +53,10 @@ internal sealed class Logger : IDisposable
         try
         {
             var stream = new FileStream(
-                _logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
+                _logPath,
+                FileMode.Append,
+                FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete);
             _writer = new StreamWriter(stream) { AutoFlush = true };
         }
         catch
@@ -87,8 +98,8 @@ internal sealed class Logger : IDisposable
 
         try
         {
-            // Сдвигаем .4 → .5, .3 → .4, ... .log → .1
-            for (int i = MaxRolledFiles - 1; i >= 1; i--)
+            // Всего храним пять файлов: текущий + четыре архивных.
+            for (int i = MaxFiles - 2; i >= 1; i--)
             {
                 string from = $"{_logPath}.{i}";
                 string to = $"{_logPath}.{i + 1}";

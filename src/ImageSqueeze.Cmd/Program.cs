@@ -13,6 +13,7 @@ internal static class Program
     private const int ExitNoArgs = 1;
     private const int ExitSomeFailed = 2;
     private const int ExitFatal = 3;
+    private const int DefaultMaxBatch = 50;
 
     private static int Main(string[] args)
     {
@@ -25,18 +26,41 @@ internal static class Program
         var logLevel = ResolveLogLevel();
         using var logger = Logger.Create(logLevel);
 
-        logger.Log(LogLevel.Info, $"Starting compression of {args.Length} file(s)");
+        int maxBatch = ResolveMaxBatch();
+        string[] batch = args.Take(maxBatch).ToArray();
+        int rejected = args.Length - batch.Length;
 
-        var compressor = new Compressor(options);
-        int ok = 0, skipped = 0, failed = 0;
+        logger.Log(LogLevel.Info, $"Starting compression of {batch.Length} file(s)");
+        if (rejected > 0)
+        {
+            logger.Log(LogLevel.Warn,
+                $"Skipped {rejected} file(s): batch limit is {maxBatch}");
+        }
 
-        Parallel.ForEach(args, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount / 2)) }, arg =>
+        Compressor compressor;
+        try
+        {
+            compressor = new Compressor(options);
+        }
+        catch (Exception ex)
+        {
+            logger.Log(LogLevel.Error, $"Fatal initialization error: {ex}");
+            return ExitFatal;
+        }
+
+        int ok = 0, skipped = 0, failed = rejected;
+
+        Parallel.ForEach(batch, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount / 2)) }, arg =>
         {
             try
             {
                 // Раскрываем кавычки и нормализуем путь.
                 string path = arg.Trim().Trim('"');
-                if (string.IsNullOrWhiteSpace(path)) return;
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    Interlocked.Increment(ref skipped);
+                    return;
+                }
 
                 var result = compressor.Compress(path);
                 LogResult(logger, result);
@@ -49,6 +73,8 @@ internal static class Program
                     case CompressionStatus.SkippedAlreadyOptimal:
                     case CompressionStatus.SkippedQualityThreshold:
                     case CompressionStatus.UnsupportedFormat:
+                    case CompressionStatus.SkippedMultiFrameImage:
+                    case CompressionStatus.CodecUnavailable:
                         Interlocked.Increment(ref skipped);
                         break;
                     default:
@@ -96,6 +122,14 @@ internal static class Program
         };
     }
 
+    private static int ResolveMaxBatch()
+    {
+        string? raw = Environment.GetEnvironmentVariable("IMAGESQUEEZE_MAX_BATCH");
+        return int.TryParse(raw, out int value) && value > 0
+            ? value
+            : DefaultMaxBatch;
+    }
+
     private static void LogResult(Logger logger, CompressionResult r)
     {
         switch (r.Status)
@@ -122,6 +156,16 @@ internal static class Program
             case CompressionStatus.UnsupportedFormat:
                 logger.Log(LogLevel.Warn,
                     $"Skipped '{r.InputPath}': unsupported format");
+                break;
+
+            case CompressionStatus.SkippedMultiFrameImage:
+                logger.Log(LogLevel.Warn,
+                    $"Skipped '{r.InputPath}': animated GIF is not supported yet");
+                break;
+
+            case CompressionStatus.CodecUnavailable:
+                logger.Log(LogLevel.Warn,
+                    $"Skipped '{r.InputPath}': {r.ErrorMessage}");
                 break;
 
             case CompressionStatus.Error:

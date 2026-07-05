@@ -52,8 +52,29 @@ public static class SsimCalculator
     /// <param name="width">Ширина изображения в пикселях.</param>
     /// <param name="height">Высота изображения в пикселях.</param>
     /// <returns>Значение SSIM от -1 до 1.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Ширина или высота не являются положительными.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Размер массива не соответствует указанным размерам изображения.
+    /// </exception>
     public static double Calculate(byte[] lumaA, byte[] lumaB, int width, int height)
-        => MeanSsim(lumaA, lumaB, width, height);
+    {
+        ArgumentNullException.ThrowIfNull(lumaA);
+        ArgumentNullException.ThrowIfNull(lumaB);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+
+        int pixelCount = checked(width * height);
+        if (lumaA.Length != pixelCount || lumaB.Length != pixelCount)
+        {
+            throw new ArgumentException(
+                $"Luma dimensions mismatch: expected {pixelCount} values, " +
+                $"got {lumaA.Length} and {lumaB.Length}.");
+        }
+
+        return MeanSsim(lumaA, lumaB, width, height);
+    }
 
     /// <summary>
     /// Извлекает один канал освещённости (0..255) из пиксельного источника.
@@ -89,11 +110,11 @@ public static class SsimCalculator
             throw new NotSupportedException($"Unsupported pixel format for SSIM: {format}");
         }
 
-        int stride = width * bpp;
+        int stride = checked(width * bpp);
         // WIC-источники могут требовать выровненный stride. Делаем запас.
         int alignedStride = ((stride + 3) / 4) * 4;
 
-        var luma = new byte[width * height];
+        var luma = new byte[checked(width * height)];
         var rowBuffer = new byte[alignedStride];
 
         for (int y = 0; y < height; y++)
@@ -129,20 +150,19 @@ public static class SsimCalculator
     /// </summary>
     private static double MeanSsim(byte[] a, byte[] b, int width, int height)
     {
-        if (width < WindowSize || height < WindowSize)
-        {
-            // Для слишком маленьких изображений считаем по всему полю.
-            return SsimWindow(a, b, 0, 0, width, height, width);
-        }
-
         double sum = 0;
         int count = 0;
 
-        for (int y = 0; y + WindowSize <= height; y += WindowSize)
+        // Последние неполные окна тоже учитываются. Иначе изменения в полосе
+        // шириной до 7 пикселей справа или снизу вообще не влияли бы на SSIM.
+        for (int y = 0; y < height; y += WindowSize)
         {
-            for (int x = 0; x + WindowSize <= width; x += WindowSize)
+            int windowHeight = Math.Min(WindowSize, height - y);
+            for (int x = 0; x < width; x += WindowSize)
             {
-                sum += SsimWindow(a, b, x, y, WindowSize, WindowSize, width);
+                int windowWidth = Math.Min(WindowSize, width - x);
+                sum += SsimWindow(
+                    a, b, x, y, windowWidth, windowHeight, width);
                 count++;
             }
         }

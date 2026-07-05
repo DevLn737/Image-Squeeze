@@ -1,109 +1,115 @@
 # image-squeeze
 
-Нативная Windows-утилита для сжатия растровых изображений, интегрированная в
-контекстное меню Проводника. По правому клику на изображении создаёт рядом
-сжатую копию с суффиксом `_compressed`, сохраняя исходный формат.
+Минималистичная Windows-утилита для сжатия изображений из контекстного меню
+Проводника. Рядом с исходным файлом создаётся копия с суффиксом `_compressed`;
+исходный файл и его формат не изменяются.
 
-## Принцип работы
+## Возможности
 
-1. В контекстном меню поддерживаемых файлов (`.jpg`, `.jpeg`, `.png`, `.webp`)
-   появляется пункт **«Compress image»**.
-2. Утилита перебирает варианты кодирования (quality ramp для JPEG,
-   lossless/quantization для PNG) и выбирает **минимальный по размеру**,
-   удовлетворяющий порогу SSIM ≥ 0.95.
-3. Если лучший кандидат даёт выигрыш ≥ 5% — рядом с оригиналом создаётся
-   копия `имя_compressed.ext`.
-4. Если файл уже оптимален (выигрыш < 5%) — копия не создаётся.
-5. Логи пишутся в `%LOCALAPPDATA%\ImageSqueeze\logs\` (без toast/UI).
+- JPEG: перебор quality 90/85/80/75/70.
+- PNG: truecolor и индексированная палитра с/без dithering.
+- WebP: повторное кодирование системным WIC-кодеком.
+- BMP: повторное кодирование системным WIC-кодеком.
+- Статический GIF: палитры 256/128/64 цвета.
+- Выбор минимального кандидата с SSIM ≥ 0,95.
+- Копия создаётся только при выигрыше не менее 5%.
+- Параллельная обработка до четырёх файлов.
+- Без GUI, toast-уведомлений и фоновых служб.
+
+Анимированные GIF безопасно пропускаются: текущая оценка SSIM работает с одним
+кадром и не может гарантировать качество всей анимации.
 
 ## Установка
 
-### Из MSI (рекомендуется)
-
-```bash
-# Дважды кликните image-squeeze.msi или:
-msiexec /i image-squeeze.msi
-# Тихая установка:
-msiexec /i image-squeeze.msi /qn
-```
-
-Установщик:
-- кладёт `image-squeeze.exe` в `Program Files\ImageSqueeze\`;
-- регистрирует пункт контекстного меню для поддерживаемых расширений;
-- добавляет запись в «Программы и компоненты» (полноценный uninstall).
-
-### Сборка из исходников
-
-Требования:
-- **.NET SDK 8** (`net8.0`)
-- **WiX v4+ CLI** (`dotnet tool install -g wix`)
-- Windows 10 1809+ / Windows 11, x64
+Запустите `image-squeeze.msi` или установите его из терминала:
 
 ```powershell
-# Полная цепочка: publish + MSI
-./build.ps1
-
-# Или по шагам:
-dotnet test
-dotnet publish src/ImageSqueeze.Cmd -r win-x64 -c Release
-wix build installer/ImageSqueeze.wxs -acceptEula wix7 `
-    -o installer/build/image-squeeze.msi `
-    -d "BuildVersion=0.1.0" `
-    -d "PublishDir=src/ImageSqueeze.Cmd/bin/x64/Release/net8.0/win-x64/publish"
+msiexec /i image-squeeze.msi
 ```
+
+MSI устанавливает NativeAOT CLI и нативный `IExplorerCommand` в
+`Program Files\ImageSqueeze`, регистрирует команду для `.jpg`, `.jpeg`, `.png`,
+`.webp`, `.bmp` и `.gif` и поддерживает полноценный major upgrade/uninstall.
+
+Без code-signing сертификата команда находится в классическом меню Windows 10
+и в разделе «Показать дополнительные параметры» Windows 11.
 
 ## Использование
 
-CLI обычно не запускают вручную — он вызывается shell-командой. Но можно и напрямую:
+Обычно приложение запускается Проводником, но CLI можно вызвать напрямую:
 
-```bash
-image-squeeze.exe "C:\path\photo.jpg" "C:\path\another.png"
+```powershell
+image-squeeze.exe "C:\Images\photo.jpg" "C:\Images\diagram.png"
 ```
+
+Результат сохраняется рядом с оригиналом:
+
+```text
+photo.jpg
+photo_compressed.jpg
+photo_compressed (1).jpg
+```
+
+Логи находятся в
+`%LOCALAPPDATA%\ImageSqueeze\logs\image-squeeze.log` и ротируются в пределах
+пяти файлов по 1 МБ.
 
 ### Переменные окружения
 
-| Переменная                | Назначение                            | По умолчанию |
-| ------------------------- | ------------------------------------- | ------------ |
-| `IMAGESQUEEZE_LOG`        | Уровень логирования (Debug/Info/Warn) | `Info`       |
-| `IMAGESQUEEZE_KEEP_EXIF`  | `1` — сохранять EXIF-метаданные       | `0` (сброс)  |
-| `IMAGESQUEEZE_MAX_BATCH`  | Лимит файлов в батче                  | `50`         |
+| Переменная | Назначение | По умолчанию |
+| --- | --- | --- |
+| `IMAGESQUEEZE_LOG` | `Debug`, `Info`, `Warn` или `Error` | `Info` |
+| `IMAGESQUEEZE_KEEP_EXIF` | `1` — сохранять метаданные | `0` |
+| `IMAGESQUEEZE_MAX_BATCH` | Максимум файлов за один запуск | `50` |
 
-## Стек
+## Сборка
 
-- **C# 12 / .NET 8** с публикацией **NativeAOT** (3 МБ бинарь, без .NET Runtime).
-- **MagicScaler** — обработка изображений через Windows WIC.
-- **WiX Toolset v4** — MSI installer.
+Требования:
 
-## Архитектура
+- Windows 10/11 x64;
+- .NET SDK 8;
+- Visual Studio 2022 Build Tools с компонентами Desktop development with C++;
+- WiX Toolset CLI 7.
 
-| Проект                   | Назначение                                     |
-| ------------------------ | ---------------------------------------------- |
-| `ImageSqueeze.Core`      | Логика сжатия, threshold-поиск, SSIM, кодеки   |
-| `ImageSqueeze.Cmd`       | AOT-бинарь `image-squeeze.exe`, логирование    |
-| `ImageSqueeze.Core.Tests`| xUnit-тесты (13 шт.)                           |
-| `installer/`             | WiX-скрипт MSI с регистрацией контекстного меню|
+Полная релизная сборка:
 
-## Особенности реализации
+```powershell
+./build.ps1
+```
 
-- **Threshold-поиск**: перебор кандидатов с фильтрацией по SSIM. Если ни один
-  вариант не достигает качества — файл не трогается.
-- **Формат вывода = формат ввода**: PNG → PNG, JPEG → JPEG, без конвертации.
-- **Один универсальный режим**: без preset'ов и GUI настроек.
-- **Без toast/UI**: только лог-файл (минимальный overhead).
-- **Без подписи кода**: используется классическая регистрация shell-extension
-  через реестр (`HKCR\SystemFileAssociations`). Пункт появляется в контекстном
-  меню Win10 и в развёрнутом списке Win11.
+Скрипт запускает тесты, публикует NativeAOT-бинарь, собирает C++ shell
+extension и создаёт:
 
-## Документация
+```text
+installer/build/image-squeeze.msi
+```
 
-- [Техническое задание](docs/TZ.md)
-- [Инструкция для AI-агента](AGENTS.md)
+Только тесты:
 
-## Статус
+```powershell
+dotnet test -c Release
+```
 
-MVP готово: Core + Cmd + Tests + MSI installer. WebP требует установленного
-в системе «WebP Image Extensions» (Microsoft Store).
+## Структура
+
+```text
+src/
+  ImageSqueeze.Core/       алгоритм сжатия, SSIM и файловые операции
+  ImageSqueeze.Cmd/        NativeAOT entry point и логирование
+  ImageSqueeze.ShellExt/   нативный IExplorerCommand
+installer/                 WiX MSI
+tests/                     xUnit-тесты Core
+docs/TZ.md                 актуальная спецификация
+```
+
+## Ограничения
+
+- WebP требует исправного системного WIC WebP-кодека (обычно Microsoft WebP
+  Image Extensions).
+- Анимированные GIF не обрабатываются.
+- Верхний уровень нового меню Windows 11 требует будущей подписанной
+  MSIX-упаковки.
 
 ## Лицензия
 
-Не определена.
+Лицензия не предоставлена. Все права сохраняются правообладателем.

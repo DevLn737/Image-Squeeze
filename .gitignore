@@ -2,6 +2,7 @@
 bin/
 obj/
 artifacts/
+/build/
 *.user
 *.suo
 *.userprefs
@@ -22,14 +23,15 @@ artifacts/
 *.wixpdb
 installer/build/
 
-## MSIX / packaging
+## Packages and signing material
 *.appx
 *.msix
 *.pfx
-packaging/build/
 
 ## NativeAOT publish
 publish/
+src/ImageSqueeze.ShellExt/x64/
+src/ImageSqueeze.ShellExt/ImageSqu.*/
 
 ## OS files
 Thumbs.db

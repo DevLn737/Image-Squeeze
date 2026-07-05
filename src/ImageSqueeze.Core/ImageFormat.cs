@@ -48,7 +48,7 @@ public static class ImageFormatDetector
         ImageFormat.Jpeg => "image/jpeg",
         ImageFormat.Png => "image/png",
         ImageFormat.WebP => "image/webp",
-        ImageFormat.Bmp => "image/png", // Сжатие BMP в lossless PNG
+        ImageFormat.Bmp => "image/bmp",
         ImageFormat.Gif => "image/gif",
         _ => throw new ArgumentException($"Unsupported format: {format}", nameof(format)),
     };

@@ -1,18 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe: PE-подсистема Windows, без консольного окна.
+         CLI запускается из shell'а — мигающее окно нарушает ТЗ ("без UI").
+         Вывод всё равно пишется только в лог-файл. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>ImageSqueeze.Cmd</RootNamespace>
     <AssemblyName>image-squeeze</AssemblyName>
 
     <!-- NativeAOT -->
     <PublishAot>true</PublishAot>
-    <InvariantGlobalization>false</InvariantGlobalization>
-    <SerializationPack>true</SerializationPack>
-
-    <!-- Trim-friendly: никаких динамических ресурсов -->
-    <TrimmerRootDescriptor></TrimmerRootDescriptor>
   </PropertyGroup>
 
   <ItemGroup>
