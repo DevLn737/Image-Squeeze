@@ -193,6 +193,21 @@ public class EdgeCaseTests
         return path;
     }
 
+    [Fact]
+    public void ExtractLuma_RowByRow_ReturnsCorrectDimensions()
+    {
+        // Arrange
+        var w = 16;
+        var h = 16;
+        var ps = new TestPatternPixelSource(w, h, PixelFormats.Bgr24bpp);
+        
+        // Act
+        var luma = SsimCalculator.ExtractLuma(ps);
+        
+        // Assert
+        Assert.Equal(w * h, luma.Length);
+    }
+
     private static void WriteImage(string path, int w, int h)
     {
         var ps = new TestPatternPixelSource(w, h, PixelFormats.Bgr24bpp);

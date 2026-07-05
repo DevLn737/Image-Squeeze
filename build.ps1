@@ -28,6 +28,26 @@ if (-not (Test-Path (Join-Path $publishDir "image-squeeze.exe"))) {
     throw "Expected publish output not found: $publishDir\image-squeeze.exe"
 }
 
+# Находим MSBuild.exe для сборки C++ проекта
+$msbuild = Get-ChildItem -Path "C:\Program Files (x86)\Microsoft Visual Studio" -Filter "MSBuild.exe" -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match 'amd64\\MSBuild.exe$' } |
+    Select-Object -First 1
+if (-not $msbuild) {
+    throw "MSBuild.exe (x64) not found. Visual Studio C++ build tools are required."
+}
+
+Write-Host "==> Building C++ ShellExtension (win-x64)..." -ForegroundColor Cyan
+& $msbuild.FullName (Join-Path $repoRoot "src\ImageSqueeze.ShellExt\ImageSqueeze.ShellExt.vcxproj") `
+    /p:Configuration=$Configuration /p:Platform=x64
+if ($LASTEXITCODE -ne 0) { throw "MSBuild ShellExt failed" }
+
+$shellExtDll = Join-Path $repoRoot "src\ImageSqueeze.ShellExt\x64\$Configuration\ImageSqueeze.ShellExt.dll"
+if (-not (Test-Path $shellExtDll)) {
+    throw "Expected ShellExt DLL not found: $shellExtDll"
+}
+Copy-Item -Path $shellExtDll -Destination $publishDir -Force
+
+
 Write-Host "==> Building MSI with WiX v4..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $msiOutputDir | Out-Null
 

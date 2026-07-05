@@ -167,6 +167,154 @@ public class CompressorTests
         }
     }
 
+    [Fact]
+    public void Compress_DefaultOptions_KeepMetadataIsFalseByDefault()
+    {
+        // Assert: опция по умолчанию должна вырезать EXIF
+        Assert.False(CompressionOptions.Default.KeepMetadata);
+    }
+
+    [Fact]
+    public void Compress_DefaultOptions_RunsSuccessfully()
+    {
+        // Arrange
+        string input = TestImageFactory.CreateTemp(".jpg", width: 128, height: 128);
+        string expectedOutput = Path.Combine(
+            Path.GetDirectoryName(input)!,
+            Path.GetFileNameWithoutExtension(input) + "_compressed.jpg");
+
+        try
+        {
+            var compressor = new Compressor(CompressionOptions.Default);
+            
+            // Act
+            var result = compressor.Compress(input);
+            
+            // Assert
+            Assert.NotEqual(CompressionStatus.Error, result.Status);
+            if (result.Status == CompressionStatus.Compressed)
+            {
+                Assert.True(File.Exists(expectedOutput));
+            }
+        }
+        finally
+        {
+            Cleanup(input);
+            Cleanup(expectedOutput);
+        }
+    }
+
+    [Fact]
+    public void Compress_ParallelInvocations_ForSameFile_ResolvesNamesWithoutCollisions()
+    {
+        // Arrange: запускаем сжатие ОДНОГО И ТОГО ЖЕ файла параллельно 5 раз.
+        // ResolveOutputPath должен выдать каждому потоку уникальный путь:
+        // _compressed.jpg, _compressed (1).jpg, _compressed (2).jpg и т.д.
+        string input = TestImageFactory.CreateTemp(".jpg", width: 128, height: 128);
+        int threadCount = 5;
+        var compressor = new Compressor();
+        var results = new CompressionResult[threadCount];
+
+        try
+        {
+            // Act
+            Parallel.For(0, threadCount, i =>
+            {
+                results[i] = compressor.Compress(input);
+            });
+
+            // Assert
+            var outputPaths = new HashSet<string>();
+            for (int i = 0; i < threadCount; i++)
+            {
+                Assert.NotEqual(CompressionStatus.Error, results[i].Status);
+                if (results[i].Status == CompressionStatus.Compressed)
+                {
+                    Assert.NotNull(results[i].OutputPath);
+                    Assert.True(File.Exists(results[i].OutputPath));
+                    Assert.True(outputPaths.Add(results[i].OutputPath), $"Duplicate output path found: {results[i].OutputPath}");
+                }
+            }
+        }
+        finally
+        {
+            Cleanup(input);
+            Cleanup(Path.Combine(Path.GetDirectoryName(input)!, Path.GetFileNameWithoutExtension(input) + "_compressed.jpg"));
+            for (int i = 1; i <= threadCount; i++)
+            {
+                Cleanup(Path.Combine(Path.GetDirectoryName(input)!, Path.GetFileNameWithoutExtension(input) + $"_compressed ({i}).jpg"));
+            }
+        }
+    }
+
+    [Fact]
+    public void Compress_BmpImage_SqueezesToPngWithBmpExtension()
+    {
+        // Arrange
+        string input = TestImageFactory.CreateTemp(".bmp", width: 128, height: 128);
+        string expectedOutput = Path.Combine(
+            Path.GetDirectoryName(input)!,
+            Path.GetFileNameWithoutExtension(input) + "_compressed.bmp");
+
+        try
+        {
+            var compressor = new Compressor();
+            
+            // Act
+            var result = compressor.Compress(input);
+            
+            // Assert
+            Assert.NotEqual(CompressionStatus.Error, result.Status);
+            if (result.Status == CompressionStatus.Compressed)
+            {
+                Assert.True(File.Exists(expectedOutput));
+                
+                // Проверяем, что формат сжатого файла — действительно PNG (сигнатура \x89PNG)
+                var bytes = File.ReadAllBytes(expectedOutput);
+                Assert.True(bytes.Length > 8);
+                Assert.Equal(0x89, bytes[0]);
+                Assert.Equal(0x50, bytes[1]); // P
+                Assert.Equal(0x4E, bytes[2]); // N
+                Assert.Equal(0x47, bytes[3]); // G
+            }
+        }
+        finally
+        {
+            Cleanup(input);
+            Cleanup(expectedOutput);
+        }
+    }
+
+    [Fact]
+    public void Compress_GifImage_SqueezesSuccessfully()
+    {
+        // Arrange
+        string input = TestImageFactory.CreateTemp(".gif", width: 128, height: 128);
+        string expectedOutput = Path.Combine(
+            Path.GetDirectoryName(input)!,
+            Path.GetFileNameWithoutExtension(input) + "_compressed.gif");
+
+        try
+        {
+            var compressor = new Compressor();
+            
+            // Act
+            var result = compressor.Compress(input);
+            
+            // Assert
+            Assert.NotEqual(CompressionStatus.Error, result.Status);
+            if (result.Status == CompressionStatus.Compressed)
+            {
+                Assert.True(File.Exists(expectedOutput));
+            }
+        }
+        finally
+        {
+            Cleanup(input);
+            Cleanup(expectedOutput);
+        }
+    }
+
     private static void Cleanup(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }

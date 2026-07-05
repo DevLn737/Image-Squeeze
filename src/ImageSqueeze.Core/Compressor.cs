@@ -26,6 +26,7 @@ public sealed class Compressor
     private static readonly int[] JpegQualityRamp = { 90, 85, 80, 75, 70 };
 
     private readonly CompressionOptions _options;
+    private readonly HashSet<string> _reservedPaths = new();
 
     /// <summary>
     /// Создаёт компрессор с указанными настройками.
@@ -76,7 +77,7 @@ public sealed class Compressor
 
             // Эталонные пиксели для расчёта SSIM (один раз). Materialлизуем
             // пиксели, чтобы не зависеть от жизненного цикла pipeline.
-            double[] referenceLuma;
+            byte[] referenceLuma;
             using (var refPipeline = MagicImageProcessor.BuildPipeline(inputPath,
                 new ProcessImageSettings
                 {
@@ -105,7 +106,7 @@ public sealed class Compressor
                 }
 
                 // Materialлизуем luma кандидата, пока pipeline жив.
-                double[] candidateLuma;
+                byte[] candidateLuma;
                 byte[] candidateBytes = ms.ToArray();
                 using (var candPipeline = MagicImageProcessor.BuildPipeline(
                     new MemoryStream(candidateBytes),
@@ -127,6 +128,22 @@ public sealed class Compressor
                     bestBuffer = candidateBytes;
                     bestSize = candidateBytes.Length;
                     bestSsim = ssim;
+
+                    // Если для PNG подошел индексированный вариант, он гарантированно меньше TrueColor.
+                    if (candidate.Kind == CandidateKind.PngIndexed256NoDither ||
+                        candidate.Kind == CandidateKind.PngIndexed256)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    // Для JPEG качество идет по убывающей. Если текущее качество не прошло
+                    // порог SSIM, все последующие варианты (с еще меньшим качеством) тем более не пройдут.
+                    if (candidate.Kind == CandidateKind.JpegQuality)
+                    {
+                        break;
+                    }
                 }
             }
 
@@ -196,6 +213,10 @@ public sealed class Compressor
             case ImageFormat.Png:
                 // PNG всегда lossless. 8-bit палитра проходит SSIM только при
                 // достаточном числе цветов — иначе отбрасывается порогом.
+                // NoDither — лучший выбор для скриншотов/диаграмм (ограниченная
+                // палитра); ErrorDiffusion — для фотографий, но добавляет шум
+                // и часто проигрывает даже truecolor'у по размеру.
+                yield return new Candidate(CandidateKind.PngIndexed256NoDither, 0);
                 yield return new Candidate(CandidateKind.PngIndexed256, 0);
                 yield return new Candidate(CandidateKind.PngTrueColor, 0);
                 break;
@@ -205,6 +226,20 @@ public sealed class Compressor
                 // Microsoft Store. Используем дефолтные настройки энкодера
                 // (WIC-кодек сам подбирает оптимальное качество).
                 yield return new Candidate(CandidateKind.WebpDefault, 0);
+                break;
+
+            case ImageFormat.Bmp:
+                // BMP сжимаем как PNG (lossless).
+                yield return new Candidate(CandidateKind.PngIndexed256NoDither, 0);
+                yield return new Candidate(CandidateKind.PngIndexed256, 0);
+                yield return new Candidate(CandidateKind.PngTrueColor, 0);
+                break;
+
+            case ImageFormat.Gif:
+                // GIF оптимизируем по палитре.
+                yield return new Candidate(CandidateKind.GifPalette256, 0);
+                yield return new Candidate(CandidateKind.GifPalette128, 0);
+                yield return new Candidate(CandidateKind.GifPalette64, 0);
                 break;
         }
     }
@@ -225,6 +260,8 @@ public sealed class Compressor
             ColorProfileMode = ColorProfileMode.Ignore,
         };
 
+        settings.TrySetEncoderFormat(ImageFormatDetector.ToMime(format));
+
         if (_options.KeepMetadata)
         {
             // Копируем базовый набор метаданных (EXIF, IPTC, XMP, ICC).
@@ -234,6 +271,15 @@ public sealed class Compressor
                 "/app1/{iptc}",
                 "/xmp",
                 "/app2/icc",
+            };
+        }
+        else
+        {
+            // По умолчанию сохраняем только цветовой профиль (ICC) для правильной цветопередачи,
+            // а тяжелые/конфиденциальные метаданные (EXIF, IPTC, XMP, GPS) отбрасываем.
+            settings.MetadataNames = new[]
+            {
+                "/app2/icc"
             };
         }
 
@@ -248,6 +294,13 @@ public sealed class Compressor
                 PngFilter.Adaptive,
                 false),
 
+            CandidateKind.PngIndexed256NoDither => new PngIndexedEncoderOptions(
+                256,
+                null,
+                DitherMode.None,
+                PngFilter.Adaptive,
+                false),
+
             CandidateKind.PngIndexed256 => new PngIndexedEncoderOptions(
                 256,
                 null,
@@ -256,6 +309,10 @@ public sealed class Compressor
                 false),
 
             CandidateKind.WebpDefault => null, // использовать дефолтный энкодер WIC
+
+            CandidateKind.GifPalette256 => new GifEncoderOptions { MaxPaletteSize = 256 },
+            CandidateKind.GifPalette128 => new GifEncoderOptions { MaxPaletteSize = 128 },
+            CandidateKind.GifPalette64 => new GifEncoderOptions { MaxPaletteSize = 64 },
 
             _ => settings.EncoderOptions,
         };
@@ -274,23 +331,28 @@ public sealed class Compressor
         string ext = Path.GetExtension(inputPath);
         string baseName = $"{name}{_options.OutputSuffix}";
 
-        string candidate = Path.Combine(dir, baseName + ext);
-        if (!File.Exists(candidate))
+        lock (_reservedPaths)
         {
-            return candidate;
-        }
-
-        for (int i = 1; i < 1000; i++)
-        {
-            candidate = Path.Combine(dir, $"{baseName} ({i}){ext}");
-            if (!File.Exists(candidate))
+            string candidate = Path.Combine(dir, baseName + ext);
+            if (!File.Exists(candidate) && _reservedPaths.Add(candidate))
             {
                 return candidate;
             }
-        }
 
-        // Фоллбэк с уникальным суффиксом.
-        return Path.Combine(dir, $"{baseName}_{Guid.NewGuid():N}{ext}");
+            for (int i = 1; i < 1000; i++)
+            {
+                candidate = Path.Combine(dir, $"{baseName} ({i}){ext}");
+                if (!File.Exists(candidate) && _reservedPaths.Add(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            // Фоллбэк с уникальным суффиксом.
+            candidate = Path.Combine(dir, $"{baseName}_{Guid.NewGuid():N}{ext}");
+            _reservedPaths.Add(candidate);
+            return candidate;
+        }
     }
 
     private readonly record struct Candidate(CandidateKind Kind, int Value);
@@ -299,7 +361,11 @@ public sealed class Compressor
     {
         JpegQuality,
         PngTrueColor,
+        PngIndexed256NoDither,
         PngIndexed256,
         WebpDefault,
+        GifPalette256,
+        GifPalette128,
+        GifPalette64,
     }
 }

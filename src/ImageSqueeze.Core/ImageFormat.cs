@@ -9,6 +9,8 @@ public enum ImageFormat
     Jpeg,
     Png,
     WebP,
+    Bmp,
+    Gif,
 }
 
 /// <summary>
@@ -29,6 +31,8 @@ public static class ImageFormatDetector
             ".jpg" or ".jpeg" or ".jpe" => ImageFormat.Jpeg,
             ".png" => ImageFormat.Png,
             ".webp" => ImageFormat.WebP,
+            ".bmp" => ImageFormat.Bmp,
+            ".gif" => ImageFormat.Gif,
             _ => ImageFormat.Unknown,
         };
     }
@@ -44,6 +48,8 @@ public static class ImageFormatDetector
         ImageFormat.Jpeg => "image/jpeg",
         ImageFormat.Png => "image/png",
         ImageFormat.WebP => "image/webp",
+        ImageFormat.Bmp => "image/png", // Сжатие BMP в lossless PNG
+        ImageFormat.Gif => "image/gif",
         _ => throw new ArgumentException($"Unsupported format: {format}", nameof(format)),
     };
 }

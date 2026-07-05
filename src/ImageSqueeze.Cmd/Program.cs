@@ -30,13 +30,13 @@ internal static class Program
         var compressor = new Compressor(options);
         int ok = 0, skipped = 0, failed = 0;
 
-        foreach (string arg in args)
+        Parallel.ForEach(args, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount / 2)) }, arg =>
         {
             try
             {
                 // Раскрываем кавычки и нормализуем путь.
                 string path = arg.Trim().Trim('"');
-                if (string.IsNullOrWhiteSpace(path)) continue;
+                if (string.IsNullOrWhiteSpace(path)) return;
 
                 var result = compressor.Compress(path);
                 LogResult(logger, result);
@@ -44,24 +44,24 @@ internal static class Program
                 switch (result.Status)
                 {
                     case CompressionStatus.Compressed:
-                        ok++;
+                        Interlocked.Increment(ref ok);
                         break;
                     case CompressionStatus.SkippedAlreadyOptimal:
                     case CompressionStatus.SkippedQualityThreshold:
                     case CompressionStatus.UnsupportedFormat:
-                        skipped++;
+                        Interlocked.Increment(ref skipped);
                         break;
                     default:
-                        failed++;
+                        Interlocked.Increment(ref failed);
                         break;
                 }
             }
             catch (Exception ex)
             {
                 logger.Log(LogLevel.Error, $"Unhandled error for '{arg}': {ex.Message}");
-                failed++;
+                Interlocked.Increment(ref failed);
             }
-        }
+        });
 
         logger.Log(LogLevel.Info, $"Done. OK={ok}, skipped={skipped}, failed={failed}");
 

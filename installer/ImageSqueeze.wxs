@@ -74,6 +74,13 @@
           KeyPath="yes"
           Checksum="yes" />
       </Component>
+      <Component Id="ImageSqueezeShellExtDll" Guid="A1B2C3D4-2222-3333-4444-444455556666" Bitness="always64">
+        <File
+          Id="ImageSqueezeShellExtDllFile"
+          Source="$(var.PublishDir)\ImageSqueeze.ShellExt.dll"
+          KeyPath="yes"
+          Checksum="yes" />
+      </Component>
     </ComponentGroup>
   </Fragment>
 
@@ -91,7 +98,30 @@
   <Fragment>
     <ComponentGroup Id="ShellRegistration" Directory="INSTALLDIR">
 
-      <!-- Шаблон компонента для регистрации одного расширения. -->
+      <!-- COM Class Registration & Approved Shell Extension -->
+      <Component Id="Reg_ComServer" Guid="B1C2D3E4-2222-3333-4444-444455558000" Bitness="always64">
+        <!-- Register CLSID -->
+        <RegistryValue Root="HKCR"
+                       Key="CLSID\{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}"
+                       Type="string"
+                       Value="ImageSqueeze Shell Extension" />
+        <RegistryValue Root="HKCR"
+                       Key="CLSID\{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}\InprocServer32"
+                       Type="string"
+                       Value="[INSTALLDIR]ImageSqueeze.ShellExt.dll" />
+        <RegistryValue Root="HKCR"
+                       Key="CLSID\{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}\InprocServer32"
+                       Name="ThreadingModel"
+                       Type="string"
+                       Value="Apartment" />
+        <!-- Approve extension -->
+        <RegistryValue Root="HKLM"
+                       Key="Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
+                       Name="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}"
+                       Type="string"
+                       Value="ImageSqueeze Shell Extension" />
+      </Component>
+
       <!-- JPEG (.jpg) -->
       <Component Id="Reg_Jpg" Guid="B1C2D3E4-1111-2222-3333-444455557001" Bitness="always64">
         <RegistryValue Root="HKCR"
@@ -99,13 +129,15 @@
                        Type="string"
                        Value="Compress image" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.jpg\shell\CompressImage\Icon"
+                       Key="SystemFileAssociations\.jpg\shell\CompressImage"
+                       Name="Icon"
                        Type="string"
                        Value="[INSTALLDIR]image-squeeze.exe,0" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.jpg\shell\CompressImage\command"
+                       Key="SystemFileAssociations\.jpg\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
                        Type="string"
-                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
       </Component>
 
       <!-- JPEG (.jpeg) -->
@@ -115,13 +147,15 @@
                        Type="string"
                        Value="Compress image" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.jpeg\shell\CompressImage\Icon"
+                       Key="SystemFileAssociations\.jpeg\shell\CompressImage"
+                       Name="Icon"
                        Type="string"
                        Value="[INSTALLDIR]image-squeeze.exe,0" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.jpeg\shell\CompressImage\command"
+                       Key="SystemFileAssociations\.jpeg\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
                        Type="string"
-                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
       </Component>
 
       <!-- PNG -->
@@ -131,13 +165,15 @@
                        Type="string"
                        Value="Compress image" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.png\shell\CompressImage\Icon"
+                       Key="SystemFileAssociations\.png\shell\CompressImage"
+                       Name="Icon"
                        Type="string"
                        Value="[INSTALLDIR]image-squeeze.exe,0" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.png\shell\CompressImage\command"
+                       Key="SystemFileAssociations\.png\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
                        Type="string"
-                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
       </Component>
 
       <!-- WebP -->
@@ -147,13 +183,51 @@
                        Type="string"
                        Value="Compress image" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.webp\shell\CompressImage\Icon"
+                       Key="SystemFileAssociations\.webp\shell\CompressImage"
+                       Name="Icon"
                        Type="string"
                        Value="[INSTALLDIR]image-squeeze.exe,0" />
         <RegistryValue Root="HKCR"
-                       Key="SystemFileAssociations\.webp\shell\CompressImage\command"
+                       Key="SystemFileAssociations\.webp\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
                        Type="string"
-                       Value="&quot;[INSTALLDIR]image-squeeze.exe&quot; &quot;%1&quot;" />
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
+      </Component>
+
+      <!-- BMP -->
+      <Component Id="Reg_Bmp" Guid="B1C2D3E4-1111-2222-3333-444455557005" Bitness="always64">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.bmp\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.bmp\shell\CompressImage"
+                       Name="Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.bmp\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
+                       Type="string"
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
+      </Component>
+
+      <!-- GIF -->
+      <Component Id="Reg_Gif" Guid="B1C2D3E4-1111-2222-3333-444455557006" Bitness="always64">
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.gif\shell\CompressImage"
+                       Type="string"
+                       Value="Compress image" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.gif\shell\CompressImage"
+                       Name="Icon"
+                       Type="string"
+                       Value="[INSTALLDIR]image-squeeze.exe,0" />
+        <RegistryValue Root="HKCR"
+                       Key="SystemFileAssociations\.gif\shell\CompressImage"
+                       Name="ExplorerCommandHandler"
+                       Type="string"
+                       Value="{6F3D2A8E-4B5C-4D8E-9A2F-1B7E6C5D4A3B}" />
       </Component>
 
     </ComponentGroup>

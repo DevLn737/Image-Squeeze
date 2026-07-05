@@ -52,7 +52,7 @@ public static class SsimCalculator
     /// <param name="width">Ширина изображения в пикселях.</param>
     /// <param name="height">Высота изображения в пикселях.</param>
     /// <returns>Значение SSIM от -1 до 1.</returns>
-    public static double Calculate(double[] lumaA, double[] lumaB, int width, int height)
+    public static double Calculate(byte[] lumaA, byte[] lumaB, int width, int height)
         => MeanSsim(lumaA, lumaB, width, height);
 
     /// <summary>
@@ -62,7 +62,7 @@ public static class SsimCalculator
     /// <param name="src">Источник пикселей.</param>
     /// <returns>Массив luma-значений размером width*height.</returns>
     /// <exception cref="NotSupportedException">Формат пикселей не поддерживается.</exception>
-    public static double[] ExtractLuma(IPixelSource src)
+    public static byte[] ExtractLuma(IPixelSource src)
     {
         int width = src.Width;
         int height = src.Height;
@@ -90,40 +90,34 @@ public static class SsimCalculator
         }
 
         int stride = width * bpp;
-        // WIC-источники могут требовать выровненный stride. Делаем запас и
-        // копируем построчно, что устойчиво к любому требованию stride.
+        // WIC-источники могут требовать выровненный stride. Делаем запас.
         int alignedStride = ((stride + 3) / 4) * 4;
-        var buffer = new byte[stride * height];
 
-        if (alignedStride == stride)
-        {
-            // Быстрый путь: stride уже выровнен.
-            src.CopyPixels(new Rectangle(0, 0, width, height), stride, buffer);
-        }
-        else
-        {
-            // Медленный путь: копируем по одной строке во временный буфер.
-            var rowBuffer = new byte[alignedStride];
-            for (int y = 0; y < height; y++)
-            {
-                src.CopyPixels(new Rectangle(0, y, width, 1), alignedStride, rowBuffer);
-                Buffer.BlockCopy(rowBuffer, 0, buffer, y * stride, stride);
-            }
-        }
+        var luma = new byte[width * height];
+        var rowBuffer = new byte[alignedStride];
 
-        var luma = new double[width * height];
-        for (int i = 0; i < luma.Length; i++)
+        for (int y = 0; y < height; y++)
         {
+            src.CopyPixels(new Rectangle(0, y, width, 1), alignedStride, rowBuffer);
+            int rowOffset = y * width;
             if (isGray)
             {
-                luma[i] = buffer[i * bpp];
+                for (int x = 0; x < width; x++)
+                {
+                    luma[rowOffset + x] = rowBuffer[x];
+                }
             }
             else
             {
-                // BT.601: Y = 0.299R + 0.587G + 0.114B
-                luma[i] = 0.299 * buffer[i * bpp + iR]
-                          + 0.587 * buffer[i * bpp + iG]
-                          + 0.114 * buffer[i * bpp + iB];
+                for (int x = 0; x < width; x++)
+                {
+                    int pixelOffset = x * bpp;
+                    // BT.601: Y = 0.299R + 0.587G + 0.114B
+                    double yVal = 0.299 * rowBuffer[pixelOffset + iR]
+                                + 0.587 * rowBuffer[pixelOffset + iG]
+                                + 0.114 * rowBuffer[pixelOffset + iB];
+                    luma[rowOffset + x] = (byte)(yVal + 0.5);
+                }
             }
         }
 
@@ -133,7 +127,7 @@ public static class SsimCalculator
     /// <summary>
     /// Средний SSIM по скользящему окну без перекрытия (быстрая аппроксимация).
     /// </summary>
-    private static double MeanSsim(double[] a, double[] b, int width, int height)
+    private static double MeanSsim(byte[] a, byte[] b, int width, int height)
     {
         if (width < WindowSize || height < WindowSize)
         {
@@ -160,7 +154,7 @@ public static class SsimCalculator
     /// SSIM в одном окне размером winW × winH.
     /// </summary>
     private static double SsimWindow(
-        double[] a, double[] b,
+        byte[] a, byte[] b,
         int x0, int y0, int winW, int winH, int stride)
     {
         int n = winW * winH;
